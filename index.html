@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f5">
+  <meta name="description" content="一个在浏览器本地运行的中文 AI 提示词工作台。整理任务、预览并保存提示词。">
+  <title>Prompt Studio - 提示词工作台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172721;
+      --muted: #62716a;
+      --line: #dce5df;
+      --paper: #ffffff;
+      --canvas: #f4f7f5;
+      --green: #176b56;
+      --green-dark: #0e5141;
+      --green-soft: #e6f2ed;
+      --coral: #d45e4a;
+      --coral-soft: #fff0ec;
+      --gold: #e9b74f;
+      --shadow: 0 14px 36px rgba(26, 49, 39, .07);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      color: var(--ink);
+      background: var(--canvas);
+    }
+
+    button, input, textarea, select { font: inherit; }
+    button { color: inherit; }
+
+    .topbar {
+      min-height: 66px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 0 34px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, .86);
+    }
+
+    .brand, .top-actions, .brand-lockup, .heading-row, .button-row, .preview-toolbar, .dialog-heading {
+      display: flex;
+      align-items: center;
+    }
+
+    .brand { justify-content: space-between; width: 100%; }
+    .brand-lockup { gap: 11px; }
+
+    .brand-mark {
+      width: 31px;
+      height: 31px;
+      display: grid;
+      place-items: center;
+      color: white;
+      background: var(--green);
+      border-radius: 8px;
+    }
+
+    .brand-mark svg { width: 19px; height: 19px; }
+    .brand-name { font-size: 14px; font-weight: 750; }
+    .brand-caption { color: var(--muted); font-size: 12px; }
+    .top-actions { gap: 10px; }
+
+    .local-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 29px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      color: #39584c;
+      background: #f8fbf9;
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .local-dot { width: 7px; height: 7px; border-radius: 50%; background: #409a70; }
+
+    .top-button, .icon-button, .button-primary, .button-secondary, .button-quiet, .saved-row button {
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+    }
+
+    .top-button, .button-secondary, .button-quiet {
+      padding: 0 12px;
+      border-color: var(--line);
+      background: var(--paper);
+      color: #30433a;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .top-button:hover, .button-secondary:hover, .button-quiet:hover { background: #f5f8f6; border-color: #b6c8be; }
+    .top-button svg, .button-primary svg, .button-secondary svg, .button-quiet svg, .icon-button svg, .saved-row svg { width: 15px; height: 15px; flex: 0 0 auto; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid rgba(23, 107, 86, .22); outline-offset: 2px; }
+
+    .page {
+      width: min(1260px, 100%);
+      margin: 0 auto;
+      padding: 34px 34px 30px;
+    }
+
+    .page-heading { margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 8px; color: var(--green); font-size: 10px; font-weight: 750; text-transform: uppercase; }
+    h1 { margin: 0; font-size: 25px; line-height: 1.25; font-weight: 760; }
+    .page-subtitle { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(340px, .88fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+    }
+
+    .editor-panel { padding: 22px 24px 20px; }
+    .preview-panel { position: sticky; top: 18px; padding: 20px; }
+    .heading-row { justify-content: space-between; gap: 12px; margin-bottom: 19px; }
+    .heading-row h2, .preview-toolbar h2 { margin: 0; font-size: 15px; font-weight: 730; }
+    .section-index { margin-right: 8px; color: var(--coral); font-size: 10px; font-weight: 800; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px 14px; }
+    .field { min-width: 0; }
+    .field-wide { grid-column: 1 / -1; }
+    .field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; color: #304139; font-size: 11px; font-weight: 700; }
+    .field-hint { color: #849189; font-size: 10px; font-weight: 500; }
+
+    input, textarea, select {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid #d5dfd9;
+      border-radius: 5px;
+      color: var(--ink);
+      background: #fff;
+      font-size: 12px;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+
+    input, select { height: 39px; padding: 0 11px; }
+    textarea { min-height: 80px; padding: 10px 11px; resize: vertical; line-height: 1.55; }
+    textarea::placeholder, input::placeholder { color: #9aa69f; }
+    input:focus, textarea:focus, select:focus { border-color: #6ca58e; box-shadow: 0 0 0 3px rgba(23, 107, 86, .08); outline: 0; }
+    #goal { min-height: 82px; }
+    #context { min-height: 94px; }
+    #requirements { min-height: 86px; }
+
+    .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #edf1ee; }
+    .privacy-note { max-width: 250px; color: #78867e; font-size: 10px; line-height: 1.5; }
+    .button-row { gap: 8px; }
+
+    .button-primary {
+      min-height: 38px;
+      padding: 0 13px;
+      color: white;
+      background: var(--green);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .button-primary:hover { background: var(--green-dark); }
+    .button-primary:active, .button-secondary:active, .top-button:active { transform: translateY(1px); }
+    .button-quiet { padding: 0 8px; border-color: transparent; color: #66756d; background: transparent; font-weight: 600; }
+    .button-quiet:hover { color: var(--green-dark); background: var(--green-soft); border-color: transparent; }
+
+    .preview-toolbar { justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .preview-toolbar .heading-row { margin: 0; }
+    .preview-meta { color: #87928c; font-size: 10px; white-space: nowrap; }
+    .output-wrap { position: relative; }
+
+    #output {
+      display: block;
+      width: 100%;
+      min-height: 410px;
+      max-height: min(65vh, 690px);
+      padding: 16px;
+      border: 1px solid #d9e3dd;
+      border-radius: 5px;
+      color: #293b32;
+      background: #f8faf9;
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      font-size: 11px;
+      line-height: 1.72;
+      resize: vertical;
+      white-space: pre-wrap;
+    }
+
+    .preview-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 11px; }
+    .preview-note { color: #75837b; font-size: 10px; line-height: 1.45; }
+    .copy-button { flex: 0 0 auto; }
+
+    .toast {
+      position: fixed;
+      z-index: 5;
+      right: 22px;
+      bottom: 20px;
+      max-width: min(400px, calc(100vw - 32px));
+      padding: 11px 15px;
+      border: 1px solid #214e3d;
+      border-radius: 5px;
+      color: white;
+      background: #183c2f;
+      box-shadow: 0 8px 24px rgba(20, 43, 32, .2);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity .18s ease, transform .18s ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    dialog {
+      width: min(540px, calc(100vw - 28px));
+      max-height: min(80vh, 680px);
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: var(--paper);
+      box-shadow: 0 22px 70px rgba(18, 38, 29, .24);
+    }
+
+    dialog::backdrop { background: rgba(15, 31, 24, .42); backdrop-filter: blur(2px); }
+    .dialog-inner { padding: 19px; }
+    .dialog-heading { justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .dialog-heading h2 { margin: 0; font-size: 16px; }
+    .dialog-caption { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .icon-button { width: 34px; min-width: 34px; padding: 0; border-color: var(--line); background: #fff; }
+    .icon-button:hover { background: #f5f8f6; }
+    .saved-list { display: grid; gap: 8px; max-height: 52vh; overflow: auto; padding: 13px 1px 1px; }
+    .saved-empty { margin: 0; padding: 26px 12px; color: #7a8880; text-align: center; font-size: 12px; }
+    .saved-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 11px; border: 1px solid #e0e8e3; border-radius: 5px; background: #fbfcfb; }
+    .saved-load { display: block; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; cursor: pointer; text-align: left; }
+    .saved-load strong { display: block; overflow: hidden; color: #23372e; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-load span { display: block; margin-top: 4px; color: #829087; font-size: 10px; }
+    .saved-delete { width: 32px; min-width: 32px; padding: 0; border-color: #f1d3cc !important; color: #a64939 !important; background: #fff8f6 !important; }
+    .saved-delete:hover { background: var(--coral-soft) !important; }
+
+    @media (max-width: 900px) {
+      .page { padding: 27px 22px; }
+      .workspace { grid-template-columns: minmax(0, 1fr) minmax(310px, .86fr); gap: 14px; }
+      .editor-panel { padding: 19px; }
+      .preview-panel { padding: 17px; }
+      .form-grid { gap: 13px 11px; }
+    }
+
+    @media (max-width: 720px) {
+      .topbar { min-height: 58px; padding: 0 16px; }
+      .brand-caption { display: none; }
+      .top-button { min-height: 34px; padding: 0 9px; }
+      .page { padding: 23px 14px 20px; }
+      .page-heading { margin-bottom: 17px; }
+      h1 { font-size: 22px; }
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      .preview-panel { position: static; }
+      #output { min-height: 300px; max-height: 54vh; }
+      .form-footer { align-items: flex-end; }
+    }
+
+    @media (max-width: 430px) {
+      .form-grid, .field-pair { grid-template-columns: minmax(0, 1fr); }
+      .field-wide { grid-column: auto; }
+      .editor-panel { padding: 16px; }
+      .form-footer { align-items: stretch; flex-direction: column; }
+      .privacy-note { max-width: none; }
+      .button-row { justify-content: space-between; }
+      .preview-toolbar { align-items: flex-start; flex-direction: column; }
+      .preview-bottom { align-items: flex-start; flex-direction: column; }
+      .copy-button { width: 100%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2v3.1M12 17.7v3.1M3.2 12h3.1M17.7 12h3.1M5.8 5.8 8 8m8 8 2.2 2.2m0-12.4L16 8m-8 8-2.2 2.2"/><circle cx="12" cy="12" r="4.5"/><path d="m10.7 13.3 2.6-2.6"/></svg>
+        </span>
+        <div>
+          <div class="brand-name">Prompt Studio</div>
+          <div class="brand-caption">AI 提示词工作台</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="local-tag"><span class="local-dot" aria-hidden="true"></span>本地运行</span>
+        <button class="top-button" id="openSaved" type="button" aria-haspopup="dialog" aria-controls="savedDialog" title="查看已保存的提示词">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.8h12a1.7 1.7 0 0 1 1.7 1.7v13l-7.7-4.2-7.7 4.2v-13A1.7 1.7 0 0 1 6 4.8Z"/></svg>
+          <span>已保存</span><span id="savedCount">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="page-heading" aria-labelledby="pageTitle">
+      <p class="eyebrow">PROMPT BUILDER <span aria-hidden="true">/</span> 01</p>
+      <h1 id="pageTitle">把想法整理成好提示词</h1>
+      <p class="page-subtitle">先说明目标和背景，再预览、复制，或留作下次使用。</p>
+    </section>
+
+    <div class="workspace">
+      <section class="panel editor-panel" aria-labelledby="editorTitle">
+        <div class="heading-row">
+          <h2 id="editorTitle"><span class="section-index">01</span>任务设定</h2>
+          <button class="button-quiet" id="fillExample" type="button" title="填入适合当前任务类型的示例">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 4.5h15v15h-15z"/><path d="M8 9h8M8 12h8m-8 3h5"/></svg>
+            填入示例
+          </button>
+        </div>
+
+        <form id="promptForm" autocomplete="off">
+          <div class="form-grid">
+            <div class="field">
+              <label class="field-label" for="category">任务类型</label>
+              <select id="category" name="category">
+                <option value="general">通用任务</option>
+                <option value="writing">写作创作</option>
+                <option value="coding">编程开发</option>
+                <option value="research">学习研究</option>
+                <option value="analysis">数据分析</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="role">希望 AI 扮演的角色 <span class="field-hint">选填</span></label>
+              <input id="role" name="role" type="text" placeholder="例如：耐心的英语老师">
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="goal">你希望完成什么 <span class="field-hint">必填</span></label>
+              <textarea id="goal" name="goal" required placeholder="用一两句话写下你想让 AI 帮忙做的事。"></textarea>
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="context">背景和已有材料 <span class="field-hint">选填</span></label>
+              <textarea id="context" name="context" placeholder="提供读者、项目、数据或已知信息；不知道的内容可以留空。"></textarea>
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="requirements">具体要求 <span class="field-hint">选填，可逐条写</span></label>
+              <textarea id="requirements" name="requirements" placeholder="例如：先给结论、避免术语、列出三种方案。"></textarea>
+            </div>
+            <div class="field field-wide field-pair">
+              <div class="field">
+                <label class="field-label" for="audience">面向谁 <span class="field-hint">选填</span></label>
+                <input id="audience" name="audience" type="text" placeholder="例如：没有编程经验的初学者">
+              </div>
+              <div class="field">
+                <label class="field-label" for="tone">表达风格</label>
+                <select id="tone" name="tone">
+                  <option>清晰、直接</option>
+                  <option>专业、严谨</option>
+                  <option>友好、易懂</option>
+                  <option>简洁、精炼</option>
+                  <option>有创意、有感染力</option>
+                </select>
+              </div>
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="format">希望结果长什么样</label>
+              <select id="format" name="format">
+                <option>按清楚的标题和段落组织</option>
+                <option>用编号步骤列出</option>
+                <option>用 Markdown 格式</option>
+                <option>用表格对比</option>
+                <option>只输出 JSON，不加其他文字</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-footer">
+            <div class="privacy-note">提示词和保存记录留在当前浏览器中，不会从此页面发送到 AI 服务。</div>
+            <div class="button-row">
+              <button class="button-quiet" id="clearForm" type="button" title="清空当前表单">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.8h6V7m3 0-.8 12H6.8L6 7m4 3v5m4-5v5"/></svg>
+                清空
+              </button>
+              <button class="button-secondary" id="savePrompt" type="button" title="将当前设定保存在这个浏览器">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.8h12a1.7 1.7 0 0 1 1.7 1.7v13l-7.7-4.2-7.7 4.2v-13A1.7 1.7 0 0 1 6 4.8Z"/></svg>
+                保存
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel preview-panel" aria-labelledby="previewTitle">
+        <div class="preview-toolbar">
+          <div class="heading-row">
+            <h2 id="previewTitle"><span class="section-index">02</span>提示词预览</h2>
+          </div>
+          <span class="preview-meta" id="characterCount" aria-live="polite">0 字</span>
+        </div>
+        <div class="output-wrap">
+          <textarea id="output" aria-label="生成的提示词，可手动选择和复制" readonly spellcheck="false"></textarea>
+        </div>
+        <div class="preview-bottom">
+          <span class="preview-note">这是提示词草稿；选择模型后，把内容粘贴到 AI 对话中。</span>
+          <button class="button-primary copy-button" id="copyPrompt" type="button" title="复制完整提示词">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="1.5"/><path d="M16 8V5.8A1.8 1.8 0 0 0 14.2 4H6a2 2 0 0 0-2 2v9a1.8 1.8 0 0 0 1.8 1.8H8"/></svg>
+            复制提示词
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="savedDialog" aria-labelledby="savedDialogTitle">
+    <div class="dialog-inner">
+      <div class="dialog-heading">
+        <div>
+          <h2 id="savedDialogTitle">已保存的提示词</h2>
+          <p class="dialog-caption">选择一条即可载入设定。</p>
+        </div>
+        <button class="icon-button" id="closeSaved" type="button" aria-label="关闭已保存列表" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="saved-list" id="savedList"></div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const storageKey = "prompt-studio.saved.v1";
+      const form = document.querySelector("#promptForm");
+      const output = document.querySelector("#output");
+      const savedDialog = document.querySelector("#savedDialog");
+      const savedList = document.querySelector("#savedList");
+      const toast = document.querySelector("#toast");
+      const fields = ["category", "role", "goal", "context", "requirements", "audience", "tone", "format"];
+      const categoryGuidance = {
+        general: "先确认任务目标，再按要求给出可直接使用的结果。",
+        writing: "先考虑读者、目的和语境；避免空泛套话，确保表达自然且信息具体。",
+        coding: "先理解现有代码和约束；给出可验证的改动，说明关键取舍，并运行相关检查。",
+        research: "区分已知事实、合理推断和不确定之处；结构化解释，并指出结论依据。",
+        analysis: "先说明数据口径和假设，再给出关键发现、证据和局限；不要把相关关系写成因果关系。"
+      };
+      const examples = {
+        general: {
+          role: "耐心、清晰的助理",
+          goal: "帮我安排一份适合工作日的晚餐计划。",
+          context: "我通常晚上 7 点到家，会做简单的家常菜。",
+          requirements: "每餐控制在 30 分钟内；尽量重复使用食材；标出需要提前准备的内容。",
+          audience: "工作日做饭时间有限的人"
+        },
+        writing: {
+          role: "熟悉社交媒体的中文文案编辑",
+          goal: "为一款可重复使用的随行水杯写一篇产品介绍。",
+          context: "水杯容量 500 毫升，杯盖防漏，可放进大多数背包侧袋。",
+          requirements: "开头要具体；只使用已提供的产品信息；避免夸大效果和绝对化用语。",
+          audience: "每天通勤或上课的人"
+        },
+        coding: {
+          role: "注重可维护性的资深前端工程师",
+          goal: "帮我检查一个 JavaScript 表单的输入校验逻辑，并提出修复方案。",
+          context: "项目使用原生 JavaScript，没有框架。表单有邮箱、密码和确认密码三个字段。",
+          requirements: "先指出可能的问题，再给最小改动的代码；解释每个改动；补充 3 个边界测试用例。",
+          audience: "正在学习 JavaScript 的初学者"
+        },
+        research: {
+          role: "善于解释概念的学习导师",
+          goal: "用容易理解的方式解释什么是检索增强生成（RAG）。",
+          context: "我知道大语言模型会根据输入生成文字，但不清楚它怎样使用外部资料。",
+          requirements: "用一个日常类比说明流程；区分检索和生成；指出它不能自动保证答案正确。",
+          audience: "刚接触 AI 工具的读者"
+        },
+        analysis: {
+          role: "严谨的数据分析师",
+          goal: "分析一份线上商店每周访问量和订单数，找出值得调查的变化。",
+          context: "数据按周记录日期、访问量、订单数和广告花费；没有用户级数据。",
+          requirements: "说明可计算的指标；把观察到的变化与可能原因分开；列出数据限制和下一步检查。",
+          audience: "负责小型网店运营的团队"
+        }
+      };
+      let toastTimer;
+
+      function readForm() {
+        return Object.fromEntries(fields.map((name) => [name, form.elements[name].value.trim()]));
+      }
+
+      function buildPrompt(data) {
+        const sections = [];
+        const add = (heading, value) => {
+          if (value) sections.push(`${heading}\n${value}`);
+        };
+
+        add("# 任务目标", data.goal);
+        add("## 扮演角色", data.role);
+        add("## 背景信息", data.context);
+        add("## 面向对象", data.audience);
+        add("## 执行要求", [data.requirements, categoryGuidance[data.category] || categoryGuidance.general].filter(Boolean).join("\n"));
+        add("## 表达风格", data.tone);
+        add("## 输出格式", data.format);
+        sections.push("## 准确性要求\n不要编造缺失的信息。如有关键条件不明确，请先提出简短问题；对不确定内容请明确说明。");
+        return sections.join("\n\n");
+      }
+
+      function updatePreview() {
+        const prompt = buildPrompt(readForm());
+        output.value = prompt;
+        document.querySelector("#characterCount").textContent = `${prompt.length.toLocaleString("zh-CN")} 字`;
+      }
+
+      function readSaved() {
+        try {
+          const items = JSON.parse(localStorage.getItem(storageKey) || "[]");
+          return Array.isArray(items) ? items.filter((item) => item && item.data && typeof item.data.goal === "string") : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function updateSavedCount() {
+        document.querySelector("#savedCount").textContent = readSaved().length.toLocaleString("zh-CN");
+      }
+
+      function showToast(message) {
+        window.clearTimeout(toastTimer);
+        toast.textContent = message;
+        toast.classList.add("show");
+        toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2600);
+      }
+
+      function saveCurrent() {
+        const data = readForm();
+        if (!data.goal) {
+          form.elements.goal.focus();
+          showToast("先填写任务目标，再保存提示词。");
+          return;
+        }
+        const items = readSaved();
+        const now = new Date();
+        const title = data.goal.replace(/\s+/g, " ").slice(0, 48) || "未命名提示词";
+        items.unshift({ id: crypto.randomUUID ? crypto.randomUUID() : `${now.getTime()}-${Math.random().toString(16).slice(2)}`, title, data, updatedAt: now.toISOString() });
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(items.slice(0, 50)));
+          updateSavedCount();
+          showToast("已保存在当前浏览器。");
+        } catch {
+          showToast("浏览器无法保存数据，请检查存储空间或隐私设置。");
+        }
+      }
+
+      function formatSavedDate(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "保存时间未知";
+        return new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+      }
+
+      function renderSaved() {
+        const items = readSaved();
+        savedList.replaceChildren();
+        if (!items.length) {
+          const empty = document.createElement("p");
+          empty.className = "saved-empty";
+          empty.textContent = "还没有保存的提示词。填写任务目标后，点“保存”即可留在这里。";
+          savedList.append(empty);
+          return;
+        }
+
+        for (const item of items) {
+          const row = document.createElement("div");
+          row.className = "saved-row";
+          const loadButton = document.createElement("button");
+          loadButton.className = "saved-load";
+          loadButton.type = "button";
+          loadButton.dataset.loadId = item.id;
+          const title = document.createElement("strong");
+          title.textContent = item.title || "未命名提示词";
+          const date = document.createElement("span");
+          date.textContent = formatSavedDate(item.updatedAt);
+          loadButton.append(title, date);
+
+          const deleteButton = document.createElement("button");
+          deleteButton.className = "icon-button saved-delete";
+          deleteButton.type = "button";
+          deleteButton.dataset.deleteId = item.id;
+          deleteButton.title = `删除：${item.title || "未命名提示词"}`;
+          deleteButton.setAttribute("aria-label", deleteButton.title);
+          deleteButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.8h6V7m3 0-.8 12H6.8L6 7m4 3v5m4-5v5"/></svg>';
+          row.append(loadButton, deleteButton);
+          savedList.append(row);
+        }
+      }
+
+      function loadSaved(id) {
+        const item = readSaved().find((saved) => saved.id === id);
+        if (!item) return;
+        for (const name of fields) form.elements[name].value = item.data[name] || "";
+        updatePreview();
+        savedDialog.close();
+        showToast("已载入提示词设定。");
+        document.querySelector("#goal").focus();
+      }
+
+      async function copyPrompt() {
+        if (!readForm().goal) {
+          form.elements.goal.focus();
+          showToast("先填写任务目标，再复制提示词。");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(output.value);
+          showToast("提示词已复制，可以粘贴到 AI 对话中。");
+        } catch {
+          output.focus();
+          output.select();
+          showToast("浏览器阻止了自动复制，提示词已选中，请按 Ctrl+C 复制。");
+        }
+      }
+
+      form.addEventListener("input", updatePreview);
+      form.addEventListener("change", updatePreview);
+      document.querySelector("#savePrompt").addEventListener("click", saveCurrent);
+      document.querySelector("#copyPrompt").addEventListener("click", copyPrompt);
+      document.querySelector("#openSaved").addEventListener("click", () => { renderSaved(); savedDialog.showModal(); });
+      document.querySelector("#closeSaved").addEventListener("click", () => savedDialog.close());
+      document.querySelector("#clearForm").addEventListener("click", () => {
+        form.reset();
+        updatePreview();
+        form.elements.goal.focus();
+        showToast("已清空当前设定。");
+      });
+      document.querySelector("#fillExample").addEventListener("click", () => {
+        const sample = examples[form.elements.category.value] || examples.general;
+        for (const [name, value] of Object.entries(sample)) form.elements[name].value = value;
+        updatePreview();
+        showToast("已填入示例内容，可以继续修改。");
+      });
+      savedList.addEventListener("click", (event) => {
+        const loadButton = event.target.closest("[data-load-id]");
+        if (loadButton) { loadSaved(loadButton.dataset.loadId); return; }
+        const deleteButton = event.target.closest("[data-delete-id]");
+        if (deleteButton) {
+          const items = readSaved();
+          const item = items.find((saved) => saved.id === deleteButton.dataset.deleteId);
+          if (!item || !window.confirm(`删除“${item.title}”？`)) return;
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(items.filter((saved) => saved.id !== item.id)));
+            updateSavedCount();
+            renderSaved();
+            showToast("已删除保存记录。");
+          } catch {
+            showToast("无法更新浏览器中的保存记录。");
+          }
+        }
+      });
+      savedDialog.addEventListener("click", (event) => {
+        if (event.target === savedDialog) savedDialog.close();
+      });
+
+      updatePreview();
+      updateSavedCount();
+    })();
+  </script>
+</body>
+</html>
